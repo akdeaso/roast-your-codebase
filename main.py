@@ -1,14 +1,26 @@
 """One Line, No Mercy: writes a single roast line to <output dir>/entry.txt.
 
 The output directory is $MAKEFUN_OUTPUT_DIR when set, otherwise /output.
-The program refuses to write a line that is blank, multi-line or longer
-than 180 characters.
+The program refuses to write a line that is blank, longer than 180
+characters, or that contains any control character or Unicode line or
+paragraph separator.
 """
 
 import os
 import sys
+import unicodedata
 
 MAX_CHARS = 180
+
+# The scorer reads the file as a single line, so nothing that breaks a line
+# or hides in it may be written: every control character (Cc: newline,
+# carriage return, tab, NUL, escape, U+0085 and the rest of C0/C1) and the
+# Unicode line and paragraph separators (Zl: U+2028, Zp: U+2029).
+FORBIDDEN_CATEGORIES = {
+    "Cc": "control character",
+    "Zl": "line separator",
+    "Zp": "paragraph separator",
+}
 
 LINE = (
     "Your to-do app runs 14 microservices on Kubernetes for zero users, "
@@ -20,8 +32,13 @@ LINE = (
 def validate(line: str) -> str:
     if not line.strip():
         raise ValueError("line is blank")
-    if any(ch in line for ch in "\n\r\v\f\x1c\x1d\x1e\x85  "):
-        raise ValueError("line spans more than one line")
+    for index, ch in enumerate(line):
+        category = unicodedata.category(ch)
+        if category in FORBIDDEN_CATEGORIES:
+            raise ValueError(
+                f"line contains {FORBIDDEN_CATEGORIES[category]} "
+                f"U+{ord(ch):04X} at index {index}"
+            )
     if len(line) > MAX_CHARS:
         raise ValueError(f"line is {len(line)} characters, over {MAX_CHARS}")
     return line
